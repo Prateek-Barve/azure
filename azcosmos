@@ -1,0 +1,88 @@
+
+using azcosmos;
+using Microsoft.Azure.Cosmos;
+
+
+//await CreateCourse(new Course("Azure Cosmos DB for .NET Developers", 4.5, "Databases"));
+//await CreateCourse(new Course("Introduction to Azure Functions", 4.7, "Serverless"));
+//await CreateCourse(new Course("Building RESTful APIs with ASP.NET Core", 4.6, "Web Development"));
+//await UpdateRating("407f8bfa-c8f2-45df-b7ca-67ceca8024eb", "Databases", 10);
+
+//await DisplayCourses();
+
+await DeleteCourse("407f8bfa-c8f2-45df-b7ca-67ceca8024eb", "Databases");
+
+CosmosClient connect()
+{
+    string connectionString = "AccountEndpoint=https://azcosmosdbdemopb.documents.azure.com:443/;AccountKey=JkIFG3ymB38tpf1jNym9NgePnfIAVfsEkT24J5s403ruD3Eo5ZC5i5EsSlwiBf4UN87zLikSoe9PACDbOp5jQA==;";
+    return new CosmosClient(connectionString);
+}
+
+async Task CreateCourse(Course course)
+{
+    CosmosClient cosmosClient = connect();
+    string dbname = "pbdb";
+    string containerName = "courses";
+
+    Database database = cosmosClient.GetDatabase(dbname);
+
+    Container container = database.GetContainer(containerName);
+
+    ItemResponse<Course> itemResponse = await container.CreateItemAsync<Course>(course, new PartitionKey(course.category));
+
+    Console.WriteLine($"Created item with id: {itemResponse.Resource.id}");
+    Console.WriteLine(itemResponse.StatusCode);
+}
+
+async Task DisplayCourses()
+{
+    CosmosClient cosmosClient = connect();
+    string dbname = "pbdb";
+    string containerName = "courses";
+    Database database = cosmosClient.GetDatabase(dbname);
+    Container container = database.GetContainer(containerName);
+
+    var sqlQueryText = "SELECT * FROM courses";
+    QueryDefinition queryDefinition = new QueryDefinition(sqlQueryText);
+    FeedIterator<Course> queryResultSetIterator = container.GetItemQueryIterator<Course>(queryDefinition);
+
+    List<Course> courses = new List<Course>();
+    while (queryResultSetIterator.HasMoreResults)
+    {
+        FeedResponse<Course> currentResultSet = await queryResultSetIterator.ReadNextAsync();
+        foreach (Course course in currentResultSet)
+        {
+            courses.Add(course);
+            Console.WriteLine($"\tRead course: {course.name}");
+        }
+    }
+}
+
+async Task UpdateRating(string id, string category, double newRating)
+{
+    CosmosClient cosmosClient = connect();
+    string dbname = "pbdb";
+    string containerName = "courses";
+    Database database = cosmosClient.GetDatabase(dbname);
+    Container container = database.GetContainer(containerName);
+
+    await container.PatchItemAsync<Course>(id, new PartitionKey(category),
+        patchOperations: new[]
+        {
+            PatchOperation.Replace("/rating", newRating)
+        });
+
+    Console.WriteLine("Rating updated successfully.");
+}
+
+async Task DeleteCourse(string id, string category)
+{
+    CosmosClient cosmosClient = connect();
+    string dbname = "pbdb";
+    string containerName = "courses";
+    Database database = cosmosClient.GetDatabase(dbname);
+    Container container = database.GetContainer(containerName);
+
+    await container.DeleteItemAsync<Course>(id, new PartitionKey(category));
+    Console.WriteLine("Course deleted successfully.");
+}
